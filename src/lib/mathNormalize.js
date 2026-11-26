@@ -48,13 +48,18 @@ export function primes(p) {
     .replace(/\^(')/g, '$1');
 }
 
-// math_label_lhs_pattern() (032), on lower-cased, tidied text.
+// math_label_lhs_pattern() (032; ∂ shapes since 167), on lower-cased, tidied text.
 const LABEL_LHS = new RegExp('^('
   + "[a-z]'*(\\(([a-z]|-?[0-9]+(\\.[0-9]+)?)\\))?"
   + '|[a-z]\\^\\{?\\([0-9]+\\)\\}?(\\(([a-z]|-?[0-9]+(\\.[0-9]+)?)\\))?'
   + '|\\\\frac\\{d\\^?[0-9]*[a-z]\\}\\{d[a-z]\\^?[0-9]*\\}'
   + '|d(\\^[0-9]+)?[a-z]/\\(?d[a-z](\\^[0-9]+)?\\)?'
   + '|\\\\frac\\{d(\\^[0-9]+)?\\}\\{d[a-z](\\^[0-9]+)?\\}[a-z](\\([a-z]\\))?'
+  // 167: a ∂ label is set aside as a d label is — ∂z/∂x, ∂²f/∂x², ∂²f/∂y∂x;
+  // (∂/∂x)f(x,y); ∂z/∂x with a slash.
+  + '|\\\\frac\\{\\\\partial(\\^[0-9]+)?[a-z]\\}\\{(\\\\partial[a-z](\\^[0-9]+)?)+\\}'
+  + '|\\\\frac\\{\\\\partial(\\^[0-9]+)?\\}\\{(\\\\partial[a-z](\\^[0-9]+)?)+\\}[a-z](\\([a-z](,[a-z])*\\))?'
+  + '|\\\\partial(\\^[0-9]+)?[a-z]/\\(?(\\\\partial[a-z](\\^[0-9]+)?)+\\)?'
   + ')=');
 
 const unwrap = t => t.replace(/\{([a-z0-9])\}/g, '$1');
@@ -87,7 +92,7 @@ export function hyperbolicNames(p) {
   return t.replace(new RegExp(String.raw`(?:\\arc|arc\\|\\ar)(${HYP})`, 'g'), '\\ar$1');
 }
 
-/** normalize_math() as of sql/081. */
+/** normalize_math() as of sql/081 (and 167's ∂ labels). */
 export function normalizeMath(p) {
   let t = dropSpaces(p);                                                   // s1
   t = t.replace(/\\left|\\right/g, '');                                    // s2

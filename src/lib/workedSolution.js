@@ -41,6 +41,7 @@ import { answerVerdict, isLineByLine, markWorking } from './stepMarking.js';
 import { isTextAnswer, markTextAnswer } from './textAnswer.js';
 import { isLogicMode, markLogic } from './logicProof.js';
 import { isQuantity, markQuantityAnswer } from './quantityAnswer.js';
+import { isMatrix, markMatrixAnswer } from './matrixAnswer.js';
 
 // Re-exported so a caller that already holds the marking code need not know
 // the shape helpers live in their own module; a caller that wants ONLY the
@@ -162,6 +163,8 @@ export function markAnswer(lines, rubric, opts = {}) {
   // Quantities (sql/105): each part's number and unit, read and marked
   // exactly as the database does.
   if (isQuantity(rubric)) return markQuantityAnswer(lines, rubric);
+  // A matrix (sql/167): read entry by entry, exactly as the database does.
+  if (isMatrix(rubric)) return markMatrixAnswer(lines, rubric);
   // Propositional logic (sql/073): statements read into trees and proofs
   // checked law by law, exactly as the database does — no algebra engine.
   if (isLogicMode(rubric)) {

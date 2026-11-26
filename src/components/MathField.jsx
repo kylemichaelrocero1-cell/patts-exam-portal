@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 // on the exam board: LessonContent.jsx imported the CSS, but that is a
 // different lazy chunk and the exam board never loads it.
 import 'katex/dist/katex.min.css';
-import { rememberField, FUNCTION_KEYBOARD } from '../lib/mathPalette.js';
+import { rememberField, FUNCTION_KEYBOARD, MATRIX_KEYBOARD } from '../lib/mathPalette.js';
 import { displayLatex } from '../lib/mathDisplay.js';
 import { canonicalPrimes } from '../lib/primeTyping.js';
 import { keepInView } from '../lib/keepInView.js';
@@ -38,6 +38,20 @@ import { attachTypingRules, caretContext, placeNote } from '../lib/mathTyping.js
 
 let loading = null;
 let keyboardSet = false;
+
+// The keyboard's tabs. A matrix item (sql/167) opens on the matrix tab, which
+// carries its own digits; every other field on the numbers. MathLive opens on
+// the first tab, so the order is what changes — and only when a field of the
+// other kind takes focus: focus comes back to the field after every key the
+// keyboard types, and reordering then would undo a tab the student picked.
+const LAYOUTS = ['numeric', FUNCTION_KEYBOARD, MATRIX_KEYBOARD, 'symbols', 'alphabetic', 'greek'];
+const MATRIX_LAYOUTS = [MATRIX_KEYBOARD, 'numeric', FUNCTION_KEYBOARD, 'symbols', 'alphabetic', 'greek'];
+let layoutsFor = 'default';
+function keyboardFor(kind) {
+  if (kind === layoutsFor || !window.mathVirtualKeyboard) return;
+  layoutsFor = kind;
+  try { window.mathVirtualKeyboard.layouts = kind === 'matrix' ? MATRIX_LAYOUTS : LAYOUTS; } catch { /* keep the tabs it has */ }
+}
 
 // THE MATHS KEYBOARD NEVER RESIZES THE PAGE. Left in <body>, MathLive pads
 // the body by the keyboard's height when it opens and takes the padding away
@@ -103,6 +117,8 @@ export default function MathField({
   readOnly = false,
   focus = false,
   ariaLabel = 'Maths input',
+  // 'matrix' opens the maths keyboard on its matrix tab.
+  keyboard = 'default',
 }) {
   const hostRef = useRef(null);
   const fieldRef = useRef(null);
@@ -116,10 +132,10 @@ export default function MathField({
   // call through to the current render's handlers. Written in an effect rather
   // than in the render body: the listeners only ever read this at event time,
   // which is always after the effect has run.
-  const handlers = useRef({ onChange, onEnter, onBackspaceEmpty });
+  const handlers = useRef({ onChange, onEnter, onBackspaceEmpty, keyboard });
   useEffect(() => {
-    handlers.current = { onChange, onEnter, onBackspaceEmpty };
-  }, [onChange, onEnter, onBackspaceEmpty]);
+    handlers.current = { onChange, onEnter, onBackspaceEmpty, keyboard };
+  }, [onChange, onEnter, onBackspaceEmpty, keyboard]);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,7 +150,8 @@ export default function MathField({
       if (!keyboardSet && window.mathVirtualKeyboard) {
         keyboardSet = true;
         try {
-          window.mathVirtualKeyboard.layouts = ['numeric', FUNCTION_KEYBOARD, 'symbols', 'alphabetic', 'greek'];
+          window.mathVirtualKeyboard.layouts = LAYOUTS;
+          layoutsFor = 'default';
         } catch { /* keep the default keyboard */ }
         try { window.mathVirtualKeyboard.container = keyboardHost(); } catch { /* stays in <body> */ }
         // When the keyboard slides up, the field being typed in may now be
@@ -229,6 +246,7 @@ export default function MathField({
       // before the handler runs and the symbol would go nowhere.
       field.addEventListener('focusin', () => {
         rememberField(field);
+        keyboardFor(handlers.current.keyboard === 'matrix' ? 'matrix' : 'default');
         // The maths keyboard slides up over the bottom third of a phone, and
         // a field near the fold ends up underneath it. Checked once the
         // keyboard has finished animating, and moved only if it is hidden:

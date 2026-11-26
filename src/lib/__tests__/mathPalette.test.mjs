@@ -4,7 +4,7 @@
 //
 //   npm run test:palette
 
-import { fracToSlash, suggestVariants, MATH_PALETTE, FUNCTION_PALETTE, LOGIC_PALETTE, PALETTES, paletteFor } from '../mathPalette.js';
+import { fracToSlash, suggestVariants, MATH_PALETTE, FUNCTION_PALETTE, LOGIC_PALETTE, MATRIX_PALETTE, PALETTES, paletteFor } from '../mathPalette.js';
 import { normalizeMath } from '../mathNormalize.js';
 
 let pass = 0, fail = 0;
@@ -79,12 +79,20 @@ check('it offers a limit, a fraction and a prime',
 console.log('\n=== the logic strip ===');
 check('every entry has a label, an insertion and a title',
   LOGIC_PALETTE.every(s => s.label && s.insert && s.title));
-check('titles are unique in each strip, and across all three (the editor shows them all, keyed by title)',
-  new Set([...MATH_PALETTE, ...FUNCTION_PALETTE, ...LOGIC_PALETTE].map(s => s.title)).size
-    === MATH_PALETTE.length + FUNCTION_PALETTE.length + LOGIC_PALETTE.length);
+check('titles are unique in each strip, and across all four (the editor shows them all, keyed by title)',
+  new Set([...MATH_PALETTE, ...FUNCTION_PALETTE, ...LOGIC_PALETTE, ...MATRIX_PALETTE].map(s => s.title)).size
+    === MATH_PALETTE.length + FUNCTION_PALETTE.length + LOGIC_PALETTE.length + MATRIX_PALETTE.length);
 check('it offers and, or, not, if-then and iff',
   ['\\land', '\\lor', '\\sim', '\\to', '\\leftrightarrow'].every(c => LOGIC_PALETTE.some(s => s.insert.trim() === c.replace('\\\\', '\\'))));
-check('all three strips are offered', eq(Object.keys(PALETTES), ['calculus', 'functions', 'logic']));
+check('all four strips are offered', eq(Object.keys(PALETTES), ['calculus', 'functions', 'logic', 'matrix']));
+
+console.log('\n=== the matrix strip ===');
+check('every entry has a label, a title and an insertion or a command (never both)',
+  MATRIX_PALETTE.every(s => s.label && s.title && (!!s.insert !== !!s.command)));
+check('the sizes come first, each an empty bracketed matrix with a slot in every entry',
+  MATRIX_PALETTE.filter(s => s.insert).every(s => /^\\begin\{bmatrix\}.*\\end\{bmatrix\}$/.test(s.insert) && !s.insert.includes('#0')));
+check('a question that mentions a matrix still opens on Calculus — only a matrix item opens on Matrix',
+  paletteFor('Find the matrix A + B.') === 'calculus');
 
 console.log('\n=== the functions strip ===');
 check('every entry has a label, an insertion and a title',

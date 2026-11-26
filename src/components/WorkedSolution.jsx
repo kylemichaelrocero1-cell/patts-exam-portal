@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import MathField, { MathStatic } from './MathField.jsx';
-import { PALETTES, paletteFor, insertIntoFocusedField } from '../lib/mathPalette.js';
+import { PALETTES, paletteFor, insertIntoFocusedField, runInFocusedField } from '../lib/mathPalette.js';
 import { LOGIC_LAWS, isLogicMode, joinLine, splitLine } from '../lib/logicProof.js';
 import { quantityParts, partLine, splitPartLine } from '../lib/quantityAnswer.js';
 
@@ -47,7 +47,10 @@ export default function WorkedSolution({
   // one it opens on; the others are always a tap away, so a guess that is
   // wrong costs the student one tap rather than an answer they cannot type.
   const mode = question?.work_mode;
-  const [palette, setPalette] = useState(() => (isLogicMode(mode) ? 'logic' : paletteFor(question?.question_text, question?.work_given)));
+  // A matrix (sql/167): one maths box, built with the matrix strip or the
+  // keyboard's matrix tab, and marked entry by entry in the database.
+  const matrix = mode === 'matrix';
+  const [palette, setPalette] = useState(() => (matrix ? 'matrix' : isLogicMode(mode) ? 'logic' : paletteFor(question?.question_text, question?.work_given)));
   const isLogic = palette === 'logic';
   // A hyperbolic item: the hint says where the keyboard keeps sinh and the rest.
   const hyperbolic = paletteFor(question?.question_text, question?.work_given) === 'functions';
@@ -328,8 +331,9 @@ export default function WorkedSolution({
               value={simplify ? splitLine(answer).statement : answer}
               onChange={v => (simplify ? write(joinLine(v, splitLine(answer).laws)) : write(v))}
               readOnly={readOnly}
-              ariaLabel={simplify ? 'Your simplified result' : 'Your answer'}
-              placeholder={simplify ? 'The simplified result…' : 'Type your answer…'}
+              ariaLabel={simplify ? 'Your simplified result' : matrix ? 'Your matrix' : 'Your answer'}
+              placeholder={simplify ? 'The simplified result…' : matrix ? 'Pick a matrix size below…' : 'Type your answer…'}
+              keyboard={matrix ? 'matrix' : 'default'}
             />
             {simplify && lawPicker(0, false)}
           </div>
@@ -370,7 +374,9 @@ export default function WorkedSolution({
                 // stops the button taking focus, which keeps the caret where
                 // the student left it.
                 onPointerDown={e => e.preventDefault()}
-                onClick={() => insertIntoFocusedField(sym.insert)}
+                // A row or column button runs a command in the matrix the
+                // caret is in; every other button inserts its symbol.
+                onClick={() => (sym.command ? runInFocusedField(sym.command) : insertIntoFocusedField(sym.insert))}
               >
                 <MathStatic latex={sym.label} ariaLabel={sym.title} />
               </button>
@@ -414,6 +420,14 @@ export default function WorkedSolution({
             that leads to it. Begin each derivative line with its notation, e.g. <code>y' =</code>.
           </p>
         </>
+      ) : matrix ? (
+        <p className="ws-hint">
+          Pick the answer's <strong>size</strong> from the Matrix buttons (on a phone, the{' '}
+          <strong>[ ]</strong> tab of the maths keyboard), then type each entry; tap an entry or use
+          the arrows to move. <strong>+ row</strong> and <strong>+ col</strong> grow the matrix from
+          where the cursor is. Type just the matrix. A fraction such as <code>1/2</code> or a decimal
+          such as <code>0.5</code> both count.
+        </p>
       ) : mode === 'logic' ? (
         <p className="ws-hint">
           This question is worth <strong>{marks} point{marks === 1 ? '' : 's'}</strong>.

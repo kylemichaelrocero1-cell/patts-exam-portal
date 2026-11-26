@@ -15,6 +15,10 @@ export const MATH_PALETTE = [
   { label: '\\sqrt[n]{x}', insert: '\\sqrt[#?]{#0}', title: 'Nth root' },
   { label: "y'", insert: "'", title: 'Prime (derivative)' },
   { label: '\\frac{dy}{dx}', insert: '\\frac{d#?}{d#?}', title: 'Leibniz derivative' },
+  // ∂ for partial derivatives (MATH 117). The marker sets a ∂ label aside as it
+  // does a d one (sql/167), so ∂z/∂x = 2xy is marked on its value.
+  { label: '\\partial', insert: '\\partial', title: 'Partial (curly d)' },
+  { label: '\\frac{\\partial y}{\\partial x}', insert: '\\frac{\\partial #?}{\\partial #?}', title: 'Partial derivative' },
   { label: '\\int', insert: '\\int #0 \\,d#?', title: 'Integral' },
   { label: '\\lim', insert: '\\lim_{#?\\to#?}#0', title: 'Limit' },
   { label: '\\pi', insert: '\\pi', title: 'Pi' },
@@ -78,9 +82,12 @@ export const FUNCTION_KEYBOARD = {
     // The inverses are labelled as text: three KaTeX labels this wide ran into each other.
     [inverse('sinh', 'Inverse hyperbolic sine'), inverse('cosh', 'Inverse hyperbolic cosine'),
       inverse('tanh', 'Inverse hyperbolic tangent'), key('e^{\\square}', 'e^{#?}', 'e to a power'),
-      key('x^{\\square}', '^{#?}', 'Exponent'), key("y'", "'", 'Prime'), '[separator-5]', key('\\log_{\\square}', '\\log_{#?}(#0)', 'Log to a base')],
-    // y and x, so y' = and f(x) = can be written without leaving the tab.
-    [key('y', 'y', 'y'), key('x', 'x', 'x'), key('(', '(', 'Open bracket'), key(')', ')', 'Close bracket'),
+      key('x^{\\square}', '^{#?}', 'Exponent'), key("y'", "'", 'Prime'),
+      // ∂ and ∂/∂ for partial derivatives (sql/167 reads ∂z/∂x = as a label).
+      key('\\partial', '\\partial', 'Partial'), key('\\frac{\\partial\\square}{\\partial\\square}', '\\frac{\\partial #?}{\\partial #?}', 'Partial derivative'),
+      '[separator-5]', key('\\log_{\\square}', '\\log_{#?}(#0)', 'Log to a base')],
+    // y, x and z, so y' =, f(x) = and ∂z/∂x = can be written without leaving the tab.
+    [key('y', 'y', 'y'), key('x', 'x', 'x'), key('z', 'z', 'z'), key('(', '(', 'Open bracket'), key(')', ')', 'Close bracket'),
       key('=', '=', 'Equals'), key('\\frac{\\square}{\\square}', '\\frac{#0}{#?}', 'Fraction'), '[backspace]', '[left]', '[right]'],
   ],
 };
@@ -112,10 +119,47 @@ export const LOGIC_PALETTE = [
   { label: '=', insert: '=', title: 'Equals' },
 ];
 
+// Matrices (MATH 115, sql/167). A size button puts an empty matrix in, the
+// caret in its first entry; the row and column buttons grow or shrink the
+// matrix the caret is in. The marker reads any of LaTeX's matrix brackets,
+// so bmatrix — square brackets, as the book writes them — is only a choice.
+const blankMatrix = (rows, cols) =>
+  `\\begin{bmatrix}${Array.from({ length: rows }, () => Array(cols).fill('#?').join('&')).join('\\\\')}\\end{bmatrix}`;
+const matrixIcon = (rows, cols) =>
+  `\\left[\\begin{smallmatrix}${Array.from({ length: rows }, () => Array(cols).fill('\\square').join('&')).join('\\\\')}\\end{smallmatrix}\\right]`;
+export const MATRIX_SIZES = [[2, 2], [2, 3], [3, 2], [3, 3], [1, 2], [1, 3], [2, 1], [3, 1]];
+export const MATRIX_PALETTE = [
+  // Three columns are too wide an icon for a standard button.
+  ...MATRIX_SIZES.map(([r, c]) => ({ label: matrixIcon(r, c), insert: blankMatrix(r, c), title: `${r} × ${c} matrix`, ...(c >= 3 ? { wide: true } : {}) })),
+  // A command, not an insertion: what it does depends on where the caret is.
+  { label: '\\text{+ row}', command: 'addRowAfter', title: 'Add a row below', wide: true },
+  { label: '\\text{+ col}', command: 'addColumnAfter', title: 'Add a column to the right', wide: true },
+  { label: '\\text{− row}', command: 'removeRow', title: 'Remove this row', wide: true },
+  { label: '\\text{− col}', command: 'removeColumn', title: 'Remove this column', wide: true },
+];
+
+// The same as a tab of the maths keyboard, with its own digits: on a phone a
+// student builds the matrix and types every entry without changing tabs.
+// MathField opens the keyboard on this tab for a matrix item.
+const sizeKey = (r, c) => ({ label: `<span style="white-space:nowrap">${r}×${c}</span>`, insert: blankMatrix(r, c), class: 'small' });
+const commandKey = (label, command) => ({ label: `<span style="white-space:nowrap;font-size:80%">${label}</span>`, command: ['performWithFeedback', command], class: 'small action' });
+export const MATRIX_KEYBOARD = {
+  label: '[ ]',
+  tooltip: 'Matrices',
+  id: 'patts-matrices',
+  rows: [
+    [sizeKey(2, 2), sizeKey(2, 3), sizeKey(3, 2), sizeKey(3, 3), '[separator-5]', '[7]', '[8]', '[9]', '[/]', commandKey('+ row', 'addRowAfter')],
+    [sizeKey(1, 2), sizeKey(1, 3), sizeKey(2, 1), sizeKey(3, 1), '[separator-5]', '[4]', '[5]', '[6]', '[-]', commandKey('+ col', 'addColumnAfter')],
+    [commandKey('− row', 'removeRow'), commandKey('− col', 'removeColumn'), '[(]', '[)]', '[separator-5]', '[1]', '[2]', '[3]', '[.]', '[backspace]'],
+    ['[left]', '[right]', '[up]', '[down]', '[separator-5]', '[0]', '[+]', '[=]', key('\\cdot', '\\cdot ', 'Times'), '[hide-keyboard]'],
+  ],
+};
+
 export const PALETTES = {
   calculus: { name: 'Calculus', symbols: MATH_PALETTE },
   functions: { name: 'Functions', symbols: FUNCTION_PALETTE },
   logic: { name: 'Logic', symbols: LOGIC_PALETTE },
+  matrix: { name: 'Matrix', symbols: MATRIX_PALETTE },
 };
 
 /**
@@ -150,6 +194,20 @@ export function insertIntoFocusedField(latex) {
   // A remembered field that has since been removed from the page is no use.
   if (!target || typeof target.insert !== 'function' || !target.isConnected) return false;
   target.insert(latex, { focus: true });
+  return true;
+}
+
+/**
+ * Run a MathLive command (addRowAfter, removeColumn…) in the maths field the
+ * student is working in, as insertIntoFocusedField() inserts. False when
+ * there is none.
+ */
+export function runInFocusedField(command) {
+  const active = document.activeElement;
+  const target = (active && active.tagName === 'MATH-FIELD') ? active : lastField;
+  if (!target || typeof target.executeCommand !== 'function' || !target.isConnected) return false;
+  try { target.focus(); } catch { /* the command still runs */ }
+  target.executeCommand(command);
   return true;
 }
 

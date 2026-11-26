@@ -1471,7 +1471,7 @@ const [targetSection, setTargetSection] = useState('');
         mode: 'text',
         steps: [{ latex: String(qForm.text.answer).trim(), marks: Math.max(1, Math.min(100, Number(qForm.marks) || 1)) }],
         accept: String(qForm.text?.accept || '').split('\n').map(v => v.trim()).filter(Boolean),
-      } : isWorked && ['lines', 'proof', 'simplify', 'logic', 'quantity'].includes(editingQ?.work_rubric?.mode) ? editingQ.work_rubric
+      } : isWorked && ['lines', 'proof', 'simplify', 'logic', 'quantity', 'matrix'].includes(editingQ?.work_rubric?.mode) ? editingQ.work_rubric
         : isWorked ? {
         steps: (qForm.work?.steps || [])
           .filter(st => String(st?.latex || '').trim())
@@ -5047,6 +5047,18 @@ async function fetchDashboardData() {
                     here — the steps below are shown for reference and changes to them are not saved.
                   </div>
                 )}
+                {qForm.question_type === 'worked_solution' && editingQ?.work_rubric?.mode === 'matrix' && (
+                  <div style={{ padding: '12px 14px', marginBottom: 12, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55 }}>
+                    <strong>A matrix, marked entry by entry.</strong> Students build the matrix with the
+                    matrix keys and type each entry; an entry counts if it has the key's value (1/2 and 0.5
+                    alike), and the matrix must be the key's size.{' '}
+                    {editingQ.work_rubric.partial === true
+                      ? 'With some entries wrong it earns their share of the points, rounded down to the half point.'
+                      : 'All or nothing: every entry must be right.'}
+                    {' '}The key came from the paper's loader and is kept exactly as it is when you save here —
+                    the steps below are shown for reference and changes to them are not saved.
+                  </div>
+                )}
                 {qForm.question_type === 'worked_solution' && editingQ?.work_rubric?.mode === 'lines' && (
                   <div style={{ padding: '12px 14px', marginBottom: 12, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55 }}>
                     <strong>Marked line by line.</strong> Students write the whole solution and each step
@@ -5157,7 +5169,7 @@ async function fetchDashboardData() {
                               <span style={{ color: 'var(--navy)', marginRight: '8px', fontVariantNumeric: 'tabular-nums', fontSize: '12px' }}>{idx + 1}.</span>
                               <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
                               {q.question_type === 'essay' && <span className="px-pill info" style={{ marginLeft: 10 }}>Essay</span>}
-                              {q.question_type === 'worked_solution' && <span className="px-pill info" style={{ marginLeft: 10 }}>{q.work_rubric?.mode === 'text' ? 'Text' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : 'Maths'}</span>}
+                              {q.question_type === 'worked_solution' && <span className="px-pill info" style={{ marginLeft: 10 }}>{q.work_rubric?.mode === 'text' ? 'Text' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : q.work_rubric?.mode === 'matrix' ? 'Matrix' : 'Maths'}</span>}
                               <InlinePoints
                                 value={Number(q.marks) || 1}
                                 busy={savingPointsFor === q.id}
@@ -5947,7 +5959,7 @@ async function fetchDashboardData() {
                     <div key={q.id} className="card" style={{ padding: '20px 24px', borderLeft: '4px solid var(--navy)' }}>
                       <p style={{ margin: '0 0 10px 0', fontWeight: 600, color: 'var(--ink-1)', fontSize: '14.5px' }}>
                         {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
-                        <span className="px-pill info" style={{ marginLeft: 8 }}>{q.work_rubric?.mode === 'text' ? 'Type a word' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : 'Type your answer'}</span>
+                        <span className="px-pill info" style={{ marginLeft: 8 }}>{q.work_rubric?.mode === 'text' ? 'Type a word' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : q.work_rubric?.mode === 'matrix' ? 'Type a matrix' : 'Type your answer'}</span>
                         <span className="px-pill muted" style={{ marginLeft: 6 }}>
                           {Number(q.marks) || 1} pt{(Number(q.marks) || 1) === 1 ? '' : 's'}
                         </span>

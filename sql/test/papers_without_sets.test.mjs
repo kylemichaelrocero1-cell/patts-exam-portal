@@ -106,6 +106,15 @@ ck('every existing paper keeps its sets',
 // 145's second base and its grant, likewise.
 await x(`ALTER TABLE public.assessments ADD COLUMN IF NOT EXISTS grade_base_ae smallint NOT NULL DEFAULT 0;
          GRANT SELECT (grade_base_ae) ON public.assessments TO anon, authenticated;`);
+// 173's violation limit and its grant, read from the file as 138's is.
+{
+  const s173 = fs.readFileSync(`${P}/sql/173_violations_before_a_paper_locks.sql`, 'utf8');
+  const from = s173.indexOf('ALTER TABLE public.assessments\n  ADD COLUMN IF NOT EXISTS violation_limit');
+  const grant = 'GRANT SELECT (violation_limit) ON public.assessments TO anon, authenticated;';
+  const to = s173.indexOf(grant);
+  if (from < 0 || to < 0) throw new Error('173 no longer has its violation_limit column and grant');
+  await x(s173.slice(from, to + grant.length));
+}
 
 console.log('\n=== who reads and who switches ===');
 {

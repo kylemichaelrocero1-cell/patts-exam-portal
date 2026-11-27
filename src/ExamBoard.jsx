@@ -19,6 +19,7 @@ import { createFocusLossWatcher, isTypingTarget, keyboardHidesFocus, COVER_MS, C
 import { isUpdateReload } from './lib/staleBuild.js';
 import { deviceOf, leaveText, pushViolationsNow, withAway, awayUntilCheckIn, PAUSE_MS } from './lib/leaveReport.js';
 import { paperNoun } from './lib/paperNoun.js';
+import { violationLimitOf, locksAt, lockRule } from './lib/violationLimit.js';
 import { formatName } from './lib/personName.js';
 import { withLineBreaks } from './lib/questionCsv.js';
 
@@ -142,6 +143,9 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
   // revision paper the student can simply restart is pure friction, and it
   // strands them behind a screen only an instructor can clear.
   const isPractice = !!exam?.allow_retakes;
+  // How many violations lock this paper, set per paper (sql/173); 0 never
+  // locks it. Read once from the paper as it was at Start.
+  const violationLimit = violationLimitOf(exam);
   // "Assignment", "Quiz", "Seatwork" or "Exam", for the buttons and headings.
   const noun = paperNoun(exam);
 
@@ -1168,7 +1172,7 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
       try {
         const saved = localStorage.getItem(storageKey);
         const progress = saved ? JSON.parse(saved) : {};
-        const shouldLock = !isPractice && finalCount > 0 && finalCount % 4 === 0;
+        const shouldLock = !isPractice && locksAt(finalCount, violationLimit);
         localStorage.setItem(storageKey, JSON.stringify({
           ...progress,
           tabSwitchCount: finalCount,
@@ -1272,21 +1276,22 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
   }, [scoreDisplay, isSubmitting, examStatus, endedByInstructor, admission]);
 
   // Dedicated lock trigger — only fires when count actually increases (not on page restore).
-  // Locks at every 4th NEW violation: 4, 8, 12, ...
-  // Instructor unlocks give students another 4-violation window before the next lock.
+  // Locks at every multiple of the paper's limit among NEW violations: with
+  // the usual 4, at 4, 8, 12, ... so an instructor's unlock gives the student
+  // another four before the next lock. A limit of 0 never locks.
   useEffect(() => {
     tabSwitchCountRef.current = tabSwitchCount; // keep sync ref current (e.g. after server restore)
     if (
       !isPractice &&
       tabSwitchCount > prevViolationCountRef.current &&
-      tabSwitchCount % 4 === 0 &&
+      locksAt(tabSwitchCount, violationLimit) &&
       !scoreDisplay &&
       !isSubmitting
     ) {
       setExamStatus('locked');
     }
     prevViolationCountRef.current = tabSwitchCount;
-  }, [tabSwitchCount, scoreDisplay, isSubmitting, isPractice]);
+  }, [tabSwitchCount, scoreDisplay, isSubmitting, isPractice, violationLimit]);
 
   const formatTime = (seconds) => {
     const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
@@ -1644,7 +1649,7 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
           </div>
           <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.07)', borderRadius: 'var(--r-md)', padding: '24px 28px' }}>
             <p style={{ fontSize: 14.5, color: 'rgba(255,255,255,.68)', margin: 0, lineHeight: 1.78 }}>
-              This system has recorded multiple attempts to bypass security protocols. You are now locked out of the exam.
+              This system has recorded {tabSwitchCount === 1 ? 'an attempt' : 'repeated attempts'} to bypass security protocols. You are now locked out of the exam.
               <br /><br />
               In accordance with the <strong style={{ color: 'white' }}>Student Handbook</strong>, academic dishonesty will be sanctioned accordingly.
               Your instructor has been notified. Please <strong style={{ color: 'white' }}>raise your hand</strong> and wait for further instructions.
@@ -1839,7 +1844,7 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
           <div className="exam-header-meta" style={{ fontSize: 11, textAlign: 'right', color: 'rgba(255,255,255,.52)', lineHeight: 1.5 }}>
             Local Time<br /><strong style={{ color: 'white', fontSize: 13 }}>{localTime}</strong>
           </div>
-          <div title="Tab switches recorded" style={{
+          <div title={lockRule(exam) ? `Violations recorded: ${lockRule(exam)}.` : 'Violations recorded'} style={{
             display: 'flex', alignItems: 'center', gap: 6,
             background: tabSwitchCount > 0 ? 'rgba(231,76,60,.25)' : 'rgba(255,255,255,.1)',
             border: `1px solid ${tabSwitchCount > 0 ? 'rgba(231,76,60,.5)' : 'rgba(255,255,255,.15)'}`,

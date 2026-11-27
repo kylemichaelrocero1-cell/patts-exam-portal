@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import { supabase } from '../supabase';
 import { gradeBaseOf } from '../lib/workedShape.js';
+import { DEFAULT_VIOLATION_LIMIT, MAX_VIOLATION_LIMIT, violationLimitOf, violationsPhrase } from '../lib/violationLimit.js';
+
+// Never, then 1 to 20: what the lock picker offers (sql/173 allows 0–20).
+const LIMIT_CHOICES = Array.from({ length: MAX_VIOLATION_LIMIT + 1 }, (_, n) => n);
 
 // A paper's Exam settings: its grade base, retakes and answer review, shuffling,
-// plus the action that turns a real paper into a practice copy.
+// how many violations lock it, plus the action that turns a real paper into a
+// practice copy.
 //
 // The safety rule this UI has to carry: switching answers on for a paper you
 // still mark hands students the key. So the destructive-feeling option is the
@@ -39,6 +44,7 @@ export default function ReviewSettings({ assessment, sections = [], onClose, onS
   const [shufC, setShufC] = useState(a.shuffle_choices !== false);
   const [base, setBase] = useState(gradeBaseOf(a));   // other courses, sql/138
   const [baseAe, setBaseAe] = useState(gradeBaseOf({ grade_base: a.grade_base_ae ?? a.grade_base }));   // sql/145
+  const [limit, setLimit] = useState(violationLimitOf(a));   // sql/173
   // Kept as-is on save so an existing paper's stored policy is not silently
   // rewritten; nothing in the dashboard reads it any more.
   const policy = a.score_policy || 'latest';
@@ -77,6 +83,7 @@ export default function ReviewSettings({ assessment, sections = [], onClose, onS
       .update({
         allow_retakes: retakes, show_answers: answers, score_policy: policy,
         shuffle_questions: shufQ, shuffle_choices: shufC, grade_base: base, grade_base_ae: baseAe,
+        violation_limit: limit,
         ...(showKey === null ? {} : { review_shows_key: showKey }),
       })
       .eq('id', a.id);
@@ -84,6 +91,7 @@ export default function ReviewSettings({ assessment, sections = [], onClose, onS
     if (error) return alert('Could not save: ' + error.message);
     onSaved?.({ ...a, allow_retakes: retakes, show_answers: answers, score_policy: policy,
                 shuffle_questions: shufQ, shuffle_choices: shufC, grade_base: base, grade_base_ae: baseAe,
+                violation_limit: limit,
                 ...(showKey === null ? {} : { review_shows_key: showKey }) });
     onClose();
   };
@@ -235,6 +243,50 @@ export default function ReviewSettings({ assessment, sections = [], onClose, onS
             Every attempt is listed in the Practice Results tab.
           </p>
         )}
+
+        <div style={{ borderTop: '1px solid var(--line)', margin: '16px 0 12px', paddingTop: 14 }}>
+          <h4 style={{ margin: '0 0 2px', fontSize: 14 }}>
+            <label htmlFor="rs-violation-limit">Lock after violations</label>
+          </h4>
+          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.5 }}>
+            Every time a student leaves the paper — another tab or app, a notification, a
+            refresh — it is recorded.
+            {limit > 0 && ` This many lock the paper until you unlock it on the Live Monitor, and it locks again at each multiple: at ${limit}, ${2 * limit}, ${3 * limit} and so on.`}
+          </p>
+          <select
+            id="rs-violation-limit" className="input" style={{ maxWidth: 320 }}
+            value={limit} onChange={e => setLimit(Number(e.target.value))}
+          >
+            {LIMIT_CHOICES.map(n => (
+              <option key={n} value={n}>
+                {n === 0
+                  ? 'Never lock — only record them'
+                  : `${n} ${n === 1 ? 'violation' : 'violations'}${n === DEFAULT_VIOLATION_LIMIT ? ' (default)' : ''}`}
+              </option>
+            ))}
+          </select>
+          {retakes ? (
+            <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.55 }}>
+              With unlimited retakes on, this paper never locks whatever is chosen here.
+              Violations are still recorded.
+            </p>
+          ) : limit === 0 ? (
+            <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--warn)', fontWeight: 600, lineHeight: 1.55 }}>
+              This paper never locks itself. Every violation still shows on the Live Monitor and
+              with the student's result, and you can still lock a student from there.
+            </p>
+          ) : (
+            <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.55 }}>
+              Students are told before they start: {violationsPhrase(limit)} {limit === 1 ? 'locks' : 'lock'} the paper.
+            </p>
+          )}
+          {limit !== violationLimitOf(a) && (
+            <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.55 }}>
+              Applies from the next time a student opens or reloads the paper. Anyone sitting it
+              right now keeps the limit their paper opened with until then.
+            </p>
+          )}
+        </div>
 
         <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} />
 

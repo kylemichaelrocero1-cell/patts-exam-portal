@@ -10,6 +10,7 @@
 
 import { useState } from 'react';
 import Icon from './Icon';
+import { lockRule } from '../lib/violationLimit.js';
 
 const RULES = [
   {
@@ -40,7 +41,9 @@ const RULES = [
   {
     icon: 'layers',
     title: 'Close every other tab and app',
-    body: 'This portal should be the only thing open. Switching to anything else — even for a second — is recorded, and four violations lock your paper until your instructor clears it.',
+    // The sentence ends with the paper's own lock rule (sql/173).
+    body: 'This portal should be the only thing open. Switching to anything else — even for a second — is recorded',
+    endsWithLockRule: true,
   },
   {
     icon: 'wifi',
@@ -58,6 +61,14 @@ const RULES = [
     body: 'Refreshing is counted as a violation. Use the Submit button when you are finished — nothing else ends the exam safely.',
   },
 ];
+
+// "…is recorded, and four violations lock your paper until your instructor
+// clears it." A paper that never locks (practice, or a limit of 0) says only
+// that it is recorded — it used to promise a lock on every paper.
+function withLockRule(body, exam) {
+  const rule = lockRule(exam);
+  return rule ? `${body}, and ${rule}.` : `${body}, and your instructor sees each one.`;
+}
 
 // The set a student tapped, said back to them before the paper opens: on a
 // paper in sets (sql/116) the first set opened is the one they sit, and
@@ -143,7 +154,7 @@ export default function ExamReadinessModal({ exam, setChoice, onAcknowledge, onC
                     </span>
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', fontWeight: 700, fontSize: 13.5, color: 'var(--navy)' }}>{rule.title}</span>
-                      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-3)', marginTop: 3, lineHeight: 1.55 }}>{rule.body}</span>
+                      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-3)', marginTop: 3, lineHeight: 1.55 }}>{rule.endsWithLockRule ? withLockRule(rule.body, exam) : rule.body}</span>
                     </span>
                   </label>
                 </li>

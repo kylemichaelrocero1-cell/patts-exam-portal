@@ -20,6 +20,7 @@ export const ASSESSMENT_COLUMNS =
   'id, kind, title, description, target_section, instructor_id, is_open, ' +
   'opens_at, closes_at, duration_minutes, has_password, created_at, archived_at, ' +
   'shuffle_questions, shuffle_choices, uses_sets, requires_admission, set_labels, grade_base, grade_base_ae, ' +
+  'violation_limit, ' +
   // score_policy is deliberately absent: it governs what the instructor sees
   // and anon is not granted it (see sql/002b).
   'allow_retakes, show_answers';
@@ -68,6 +69,7 @@ export function normaliseExamRow(row) {
     set_labels: [],        // nor were questions in sets
     grade_base: 0,         // and every percentage was the plain one
     grade_base_ae: 0,
+    violation_limit: 4,    // and four violations locked every paper
   };
 }
 

@@ -152,6 +152,7 @@ export const CSV_GENERAL_TIPS = [
   'In Excel use File → Save As → CSV UTF-8. In Google Sheets use File → Download → Comma-separated values.',
   'A cell with a comma in it needs quotes around it. Excel and Google Sheets add them for you.',
   'To start a new line inside a question, type `<br>` where the line should break, or press Alt+Enter in an Excel cell (Option+Enter on a Mac, Ctrl+Enter in Google Sheets).',
+  'To make a letter or word bold, italic or underlined, in a question or a choice, put it between `<b>` and `</b>`, `<i>` and `</i>`, or `<u>` and `</u>`. Example: `Which is the <b>largest</b>?`',
   'After you choose the file, the portal says how many questions it read and lists any problem by row number. Nothing is saved until you confirm.',
 ];
 

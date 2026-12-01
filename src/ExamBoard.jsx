@@ -22,6 +22,7 @@ import { paperNoun } from './lib/paperNoun.js';
 import { violationLimitOf, locksAt, lockRule } from './lib/violationLimit.js';
 import { formatName } from './lib/personName.js';
 import { withLineBreaks } from './lib/questionCsv.js';
+import RichText from './components/RichText.jsx';
 
 // The maths editor and the step checker are megabytes between them, and most
 // papers have no maths item at all. Split hard, so a student sitting a paper of
@@ -1953,8 +1954,9 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
           </div>
 
           <p className="q-text" ref={questionTextRef} tabIndex={-1}>
-            {/* <br> typed in a question is a line break; the text is never read as HTML. */}
-            {withLineBreaks(currentQ?.question_text)}
+            {/* <br> typed in a question is a line break, and <b>, <i> and <u>
+                bold, italic and underline; the text is never read as HTML. */}
+            <RichText text={withLineBreaks(currentQ?.question_text)} />
           </p>
 
           {currentQ?.image_url && (
@@ -2038,7 +2040,7 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
                       {multiSelect && picked ? '✓' : letter}
                     </span>
                     <span className="choice-text">
-                      {(currentQ.choice_list || [])[originalIndex]}
+                      <RichText text={(currentQ.choice_list || [])[originalIndex]} />
                     </span>
                   </button>
                 );

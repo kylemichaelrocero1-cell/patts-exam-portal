@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { MathStatic } from '../components/MathField.jsx';
 import { linesOf } from '../lib/workedShape.js';
+import { withLineBreaks } from '../lib/questionCsv.js';
+import RichText from '../components/RichText.jsx';
 import { quantityParts, splitPartLine } from '../lib/quantityAnswer.js';
 
 // Marking a student's worked solutions, in the instructor's browser.
@@ -144,7 +146,7 @@ export default function WorkedMarking({
         return (
           <div key={q.id} className="ws-marked" style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
-              Q{q.question_number}. {q.question_text}
+              Q{q.question_number}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span>
             </div>
             {q.work_given && q.work_rubric?.mode !== 'quantity' && (
               <div className="ws-given" style={{ marginBottom: 10 }}>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import Icon from './components/Icon';
 import SectionPicker from './components/SectionPicker';
 import { supabase } from './supabase';
@@ -29,7 +30,9 @@ import { isWaitingNow, waitedFor } from './lib/admission';
 import { normaliseSetLabel, questionsForSet, setOfAnswers, inSet, setsOf, setsLabel } from './lib/paperSets';
 // Extracted from this file so it can be tested against the format's own
 // regression cases; the behaviour of a positional file is unchanged.
-import { parseQuestionCSV } from './lib/questionCsv';
+import { parseQuestionCSV, withLineBreaks } from './lib/questionCsv';
+import RichText from './components/RichText.jsx';
+import { wrapSelection, hasRichText } from './lib/richText';
 import CsvGuide, { CsvErrors } from './components/CsvGuide';
 import { csvImportSummary } from './lib/csvGuide';
 // Lazy: pulls in react-markdown + KaTeX, ~600kB that the exam flow never needs.
@@ -222,6 +225,12 @@ const [targetSection, setTargetSection] = useState('');
   const [qLoading, setQLoading] = useState(false);
   const [qSaving, setQSaving] = useState(false);
   const [editingQ, setEditingQ] = useState(null); // null = add mode, object = edit mode
+  // Bold, italic and underline (src/lib/richText.js). The B / I / U buttons
+  // and Ctrl/⌘+B, I, U wrap what is selected in the field in its tag; the
+  // choices' buttons act on the choice last clicked into.
+  const qTextRef = useRef(null);
+  const choiceRefs = useRef([]);
+  const [fmtChoice, setFmtChoice] = useState(0);
   // An item carries any number of choices (sql/016), so the form holds a list.
   // Four is the starting point because that is what most papers use.
   //
@@ -233,6 +242,29 @@ const [targetSection, setTargetSection] = useState('');
   // single definition of "pending" — a row is waiting when it carries marks
   // available and no marks awarded.
   const scriptsToMark = results.filter(r => combinedScore(r).pending > 0).length;
+
+  const formatIn = (el, value, set, tag) => {
+    const next = wrapSelection(value, el?.selectionStart, el?.selectionEnd, tag);
+    // Put the new value in the field now, so the same letters can be
+    // selected again straight after.
+    flushSync(() => set(next.value));
+    if (el) { el.focus(); el.setSelectionRange(next.start, next.end); }
+  };
+  const formatQuestion = tag => formatIn(qTextRef.current, qForm.question_text,
+    v => setQForm(f => ({ ...f, question_text: v })), tag);
+  const formatChoice = (i, tag) => {
+    if (i < 0 || i >= qForm.choice_list.length) return;
+    formatIn(choiceRefs.current[i], qForm.choice_list[i] ?? '',
+      v => setQForm(f => ({ ...f, choice_list: f.choice_list.map((c, j) => (j === i ? v : c)) })), tag);
+  };
+  const formatKeys = run => e => {
+    // ⌘ on a Mac, where Ctrl+B already moves the cursor back a letter.
+    if (!(IS_MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const tag = { b: 'b', i: 'i', u: 'u' }[e.key.toLowerCase()];
+    if (!tag) return;
+    e.preventDefault();
+    run(tag);
+  };
 
   const emptyQ = {
     question_text: '', choice_list: ['', '', '', ''], correct_answer: 0,
@@ -4847,8 +4879,19 @@ async function fetchDashboardData() {
                 </div>
 
                 <div style={{ marginBottom: '12px' }}>
-                  <label className="label">Question Text</label>
-                  <textarea className="input" value={qForm.question_text} onChange={e => setQForm(f => ({ ...f, question_text: e.target.value }))} placeholder="Enter the question..." rows={3} style={{ resize: 'vertical' }} />
+                  <div className="fmt-label-row">
+                    <label className="label" htmlFor="q-text-input">Question Text</label>
+                    <FormatBar where="the question" onFormat={formatQuestion} />
+                  </div>
+                  <textarea id="q-text-input" ref={qTextRef} className="input" value={qForm.question_text} onChange={e => setQForm(f => ({ ...f, question_text: e.target.value }))} onKeyDown={formatKeys(formatQuestion)} placeholder="Enter the question..." rows={3} style={{ resize: 'vertical' }} />
+                  {hasRichText(qForm.question_text) ? (
+                    <div className="fmt-preview">
+                      <span className="fmt-preview-tag">Students see</span>
+                      <RichText text={withLineBreaks(qForm.question_text)} />
+                    </div>
+                  ) : (
+                    <p className="fmt-hint">Select a letter or word, then press B, I or U to make it bold, italic or underlined.</p>
+                  )}
                 </div>
 
                 {/* Image / Figure */}
@@ -4888,13 +4931,20 @@ async function fetchDashboardData() {
                         lives on the row, so marking the correct one and typing
                         it are the same gesture rather than two lists to keep in
                         step. */}
-                    <label className="label" style={{ display: 'block', marginBottom: 6 }}>
-                      Choices <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>
-                        {qForm.question_type === 'multi_select'
-                          ? '— tick every correct one'
-                          : '— tick the correct one (tick more if another choice also counts)'}
-                      </span>
-                    </label>
+                    <div className="fmt-label-row">
+                      <label className="label">
+                        Choices <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>
+                          {qForm.question_type === 'multi_select'
+                            ? '— tick every correct one'
+                            : '— tick the correct one (tick more if another choice also counts)'}
+                        </span>
+                      </label>
+                      <FormatBar
+                        showWhere
+                        where={`choice ${letterFor(Math.min(fmtChoice, qForm.choice_list.length - 1))}`}
+                        onFormat={tag => formatChoice(Math.min(fmtChoice, qForm.choice_list.length - 1), tag)}
+                      />
+                    </div>
                     {qForm.question_type === 'multi_select' && (
                       <p style={{ margin: '0 0 8px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.55 }}>
                         Marked all or nothing: the student earns the point only
@@ -4914,7 +4964,8 @@ async function fetchDashboardData() {
                         // An "also counts" choice (sql/130) is shown as right too.
                         const counts = keyed || (!isMulti && isSelected(qForm.also_correct, i));
                         return (
-                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div key={i}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <label title={`Mark ${letterFor(i)} correct`} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', flexShrink: 0 }}>
                             {/* A one-answer item ticks too: the first ticked is its
                                 key, any other ticked choice also counts (sql/130).
@@ -4940,9 +4991,12 @@ async function fetchDashboardData() {
                             </span>
                           </label>
                           <input
+                            ref={el => { choiceRefs.current[i] = el; }}
                             className="input"
                             type="text"
                             value={text}
+                            onFocus={() => setFmtChoice(i)}
+                            onKeyDown={formatKeys(tag => formatChoice(i, tag))}
                             onChange={e => setQForm(f => {
                               const next = [...f.choice_list]; next[i] = e.target.value;
                               return { ...f, choice_list: next };
@@ -4970,6 +5024,13 @@ async function fetchDashboardData() {
                           >
                             <Icon name="trash" size={12} />
                           </button>
+                        </div>
+                        {hasRichText(text) && (
+                          <div className="fmt-preview choice">
+                            <span className="fmt-preview-tag">Students see</span>
+                            <RichText text={text} />
+                          </div>
+                        )}
                         </div>
                         );
                       })}
@@ -5167,7 +5228,7 @@ async function fetchDashboardData() {
                           <div style={{ flex: 1 }}>
                             <p style={{ margin: '0 0 8px 0', fontWeight: 600, color: 'var(--ink-1)', fontSize: '14px' }}>
                               <span style={{ color: 'var(--navy)', marginRight: '8px', fontVariantNumeric: 'tabular-nums', fontSize: '12px' }}>{idx + 1}.</span>
-                              <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
+                              <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span>
                               {q.question_type === 'essay' && <span className="px-pill info" style={{ marginLeft: 10 }}>Essay</span>}
                               {q.question_type === 'worked_solution' && <span className="px-pill info" style={{ marginLeft: 10 }}>{q.work_rubric?.mode === 'text' ? 'Text' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : q.work_rubric?.mode === 'matrix' ? 'Matrix' : 'Maths'}</span>}
                               <InlinePoints
@@ -5244,7 +5305,7 @@ async function fetchDashboardData() {
                               const keyed = keySet.includes(i);
                               return (
                               <div key={letter} style={{ padding: '6px 10px', borderRadius: 'var(--r-xs)', background: keyed ? 'var(--ok-bg)' : 'var(--surface-2)', border: `1px solid ${keyed ? 'var(--ok-bd)' : 'var(--line)'}`, fontSize: '13px', color: keyed ? 'var(--ok)' : 'var(--ink-2)', fontWeight: keyed ? 600 : 400 }}>
-                                <strong>{letter}.</strong> {choiceText}{keyed && ' ✓'}
+                                <strong>{letter}.</strong> <RichText text={choiceText} />{keyed && ' ✓'}
                               </div>
                             ); }); })()}
                           </div>
@@ -5805,7 +5866,7 @@ async function fetchDashboardData() {
                     return (
                       <div key={q.id} className="card" style={{ padding: '20px', borderLeft: '4px solid var(--info)' }}>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '12px' }}>
-                          <p style={{ margin: 0, fontWeight: 600, flex: 1, color: 'var(--ink-1)' }}>{idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span></p>
+                          <p style={{ margin: 0, fontWeight: 600, flex: 1, color: 'var(--ink-1)' }}>{idx + 1}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span></p>
                           <span className="px-pill info" style={{ flexShrink: 0 }}>Essay</span>
                         </div>
                         {q.image_url && (
@@ -5833,7 +5894,7 @@ async function fetchDashboardData() {
                   return (
                     <div key={q.id} className="card" style={{ padding: '20px', borderLeft: gotIt ? '4px solid var(--ok)' : '4px solid var(--bad)' }}>
                       <p style={{ margin: '0 0 10px 0', fontWeight: 600, color: 'var(--ink-1)' }}>
-                        {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
+                        {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span>
                         {multi && <span className="px-pill ok" style={{ marginLeft: 8 }}>Multiple answers</span>}
                       </p>
                       {q.image_url && (
@@ -5846,7 +5907,7 @@ async function fetchDashboardData() {
                           const isStudentWrong = studentSet.includes(i) && !isCorrect;
                           return (
                             <div key={letter} style={{ padding: '10px 12px', background: isCorrect ? 'var(--ok-bg)' : isStudentWrong ? 'var(--bad-bg)' : 'var(--surface-2)', border: `1.5px solid ${isCorrect ? 'var(--ok-bd)' : isStudentWrong ? 'var(--bad-bd)' : 'var(--line)'}`, borderRadius: 'var(--r-sm)', color: isCorrect ? 'var(--ok)' : isStudentWrong ? 'var(--bad)' : 'var(--ink-2)', fontSize: '13.5px' }}>
-                              <strong>{letter}.</strong> {choiceText}
+                              <strong>{letter}.</strong> <RichText text={choiceText} />
                               {isCorrect && <span style={{ marginLeft: 6, fontSize: '11px', fontWeight: 700 }}>✓ Correct{studentSet.includes(i) ? ' — picked' : ''}</span>}
                               {isStudentWrong && <span style={{ marginLeft: 6, fontSize: '11px', fontWeight: 700 }}>✗ Picked</span>}
                             </div>
@@ -5929,7 +5990,7 @@ async function fetchDashboardData() {
                   return (
                     <div key={q.id} className="card" style={{ padding: '20px', borderLeft: '4px solid var(--info)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <p style={{ margin: 0, fontWeight: 600, flex: 1, color: 'var(--ink-1)' }}>{idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span></p>
+                        <p style={{ margin: 0, fontWeight: 600, flex: 1, color: 'var(--ink-1)' }}>{idx + 1}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span></p>
                         <span className="px-pill info" style={{ flexShrink: 0 }}>Essay</span>
                       </div>
                       {q.image_url && (
@@ -5958,7 +6019,7 @@ async function fetchDashboardData() {
                   return (
                     <div key={q.id} className="card" style={{ padding: '20px 24px', borderLeft: '4px solid var(--navy)' }}>
                       <p style={{ margin: '0 0 10px 0', fontWeight: 600, color: 'var(--ink-1)', fontSize: '14.5px' }}>
-                        {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
+                        {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span>
                         <span className="px-pill info" style={{ marginLeft: 8 }}>{q.work_rubric?.mode === 'text' ? 'Type a word' : q.work_rubric?.mode === 'quantity' ? 'Values + units' : q.work_rubric?.mode === 'matrix' ? 'Type a matrix' : 'Type your answer'}</span>
                         <span className="px-pill muted" style={{ marginLeft: 6 }}>
                           {Number(q.marks) || 1} pt{(Number(q.marks) || 1) === 1 ? '' : 's'}
@@ -6072,7 +6133,7 @@ async function fetchDashboardData() {
                 return (
                   <div key={q.id} className="card" style={{ padding: '20px 24px', borderLeft: '4px solid var(--navy)' }}>
                     <p style={{ margin: '0 0 10px 0', fontWeight: 600, color: 'var(--ink-1)', fontSize: '14.5px' }}>
-                      {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}>{q.question_text}</span>
+                      {idx + 1}. <span style={{ whiteSpace: 'pre-line' }}><RichText text={withLineBreaks(q.question_text)} /></span>
                       {multi && <span className="px-pill ok" style={{ marginLeft: 8 }}>Multiple answers</span>}
                     </p>
                     {multi && (
@@ -6095,7 +6156,7 @@ async function fetchDashboardData() {
                           <div key={letter} style={{ padding: '10px 12px', borderRadius: 'var(--r-sm)', background: isCorrect ? 'var(--ok-bg)' : 'var(--surface-2)', border: `1.5px solid ${isCorrect ? 'var(--ok-bd)' : 'var(--line)'}` }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                               <span style={{ fontWeight: isCorrect ? 700 : 500, color: isCorrect ? 'var(--ok)' : 'var(--ink-2)', fontSize: '13.5px' }}>
-                                <strong>{letter}.</strong> {choiceText}
+                                <strong>{letter}.</strong> <RichText text={choiceText} />
                                 {isCorrect && <span className="px-pill ok" style={{ marginLeft: 8, fontSize: '11px' }}>Correct</span>}
                               </span>
                               <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink-2)', whiteSpace: 'nowrap', marginLeft: 12 }}>{count} ({percentage}%)</span>
@@ -6433,6 +6494,36 @@ async function fetchDashboardData() {
  * clamped on save rather than while typing, so clearing the box to type a new
  * number does not snap it to 1 under the cursor.
  */
+// B / I / U for a question or a choice. Pressing one keeps the field's
+// selection (mousedown would otherwise move focus to the button first).
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
+function FormatBar({ where, onFormat, showWhere = false }) {
+  const key = IS_MAC ? '⌘' : 'Ctrl+';
+  const btn = (tag, label, name) => (
+    <button
+      key={tag}
+      type="button"
+      className={`fmt-btn fmt-${tag}`}
+      onMouseDown={e => e.preventDefault()}
+      onClick={() => onFormat(tag)}
+      title={`${name} in ${where} (${key}${tag.toUpperCase()})`}
+      aria-label={`${name} in ${where}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <span className="fmt-bar" role="group" aria-label={`Format ${where}`}>
+      {/* Which field it formats, where that is not the one beside it. */}
+      {showWhere && <span className="fmt-where" aria-hidden="true">{where[0].toUpperCase() + where.slice(1)}</span>}
+      {btn('b', 'B', 'Bold')}
+      {btn('i', 'I', 'Italic')}
+      {btn('u', 'U', 'Underline')}
+    </span>
+  );
+}
+
 function InlinePoints({ value, onSave, busy }) {
   const [editing, setEditing] = useState(false);
   // The box shows the saved number whenever it is not being typed in, so a

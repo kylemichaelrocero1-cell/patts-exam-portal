@@ -15,6 +15,7 @@ import { gradeBaseFor, hasWork, isWorkedSolution, workMarksAvailable } from './l
 import ExamResult from './components/ExamResult.jsx';
 import { gateErrorMessage, isSessionExpiredError, isWorthRetrying } from './lib/sessionErrors.js';
 import { sessionReplaced } from './lib/sessionCheck.js';
+import { readMySitting } from './lib/mySitting.js';
 import { createFocusLossWatcher, isTypingTarget, keyboardHidesFocus, COVER_MS, COVER_GRACE_MS } from './lib/focusLoss.js';
 import { isUpdateReload } from './lib/staleBuild.js';
 import { deviceOf, leaveText, pushViolationsNow, withAway, awayUntilCheckIn, PAUSE_MS } from './lib/leaveReport.js';
@@ -377,9 +378,10 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
         answeredCount(initialState.answers) > 0 ||
         Object.keys(initialState.essayAnswers || {}).length > 0;
 
-      const [{ data: rows }, filed] = await Promise.all([
-        supabase.from('live_sessions').select('*')
-          .eq('student_id', student.id).eq('exam_id', exam.id).limit(1),
+      // The whole sitting comes from my_sitting() (sql/178): its answers are
+      // not readable from the table with the public key.
+      const [{ rows }, filed] = await Promise.all([
+        readMySitting(supabase, { studentId: student.id, paperId: exam.id, token: localStorage.getItem('local_session_token') }),
         readFiled(),
       ]);
       filedRef.current = filed;
@@ -496,16 +498,14 @@ export default function ExamBoard({ student, exam, examSet, admission, onFinish,
             violation_count: tabSwitchCount,
             answers_count: countAnswered(questions, answers, essayAnswers, workAnswers)
           }])
-          .select()
+          .select('id')
           .single();
 
         if (insertError) {
           // Duplicate row — race condition. Re-fetch the real row.
-          const { data: refetch } = await supabase.from('live_sessions')
-            .select('*')
-            .eq('student_id', student.id)
-            .eq('exam_id', exam.id)
-            .limit(1);
+          const { rows: refetch } = await readMySitting(supabase, {
+            studentId: student.id, paperId: exam.id, token: localStorage.getItem('local_session_token'),
+          });
           if (refetch?.[0]) {
             existing = refetch[0];
             currentSessionId = existing.id;

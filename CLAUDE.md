@@ -86,6 +86,16 @@ Kyle pastes each `sql/NNN_*.sql` into the Supabase SQL editor himself.
   is a decision, not a bug — don't add an auto-submit watcher back.
 - **Papers are shuffled per student**, questions and choices both. A question
   can't lean on a heading or on the item before it.
+- **Students are told apart by their session, not by Auth.** Every student
+  request arrives as `anon`. The browser sends the session token in an
+  `x-patts-session` header (`src/lib/sessionFetch.js`), and row policies keep
+  each student to their own rows with `student_from_request()` (sql/178).
+  Logging in is `student_login()`; the roster is never read from the browser.
+  - A new table a student reads or writes needs the same own-row policies.
+  - A student-side read of `live_sessions` names its columns: the answer
+    columns are not readable, and the student's own come from `my_sitting()`.
+  - A new `live_sessions` column the exam screen writes must be added to
+    178's UPDATE grant, or the write is refused.
 
 ## Checking your work
 

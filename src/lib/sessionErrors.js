@@ -44,12 +44,24 @@ export function isNetworkError(err) {
  * or a permission error answers the same way however often it is asked.
  */
 export function isWorthRetrying(err) {
-  if (!err || isSessionExpiredError(err)) return false;
+  if (!err || isSessionExpiredError(err) || isTooManyAttemptsError(err)) return false;
   return err.code === '57014' || isNetworkError(err);
+}
+
+/**
+ * Did the database refuse because of too many wrong tries in a row — at
+ * login or at a paper's password (sql/178)? It waits ten minutes.
+ */
+export function isTooManyAttemptsError(err) {
+  if (!err) return false;
+  return err.hint === 'too_many_attempts' || /too many attempts/i.test(String(err.message || ''));
 }
 
 /** What to show a student when something went wrong at a gate. */
 export function gateErrorMessage(err) {
+  if (isTooManyAttemptsError(err)) {
+    return 'Too many wrong tries. Wait ten minutes, then try again.';
+  }
   if (isSessionExpiredError(err)) {
     return 'You have been signed out — this usually means you logged in on another device or browser. Please log in again.';
   }

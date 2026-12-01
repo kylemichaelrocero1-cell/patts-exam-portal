@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabase';
 import Icon from './components/Icon';   // PORTED: new icon component
 import { cameFromSurveyLink } from './lib/surveyInvite';
+import { loginStudent } from './lib/studentLogin';
 
 const MAX_ATTEMPTS = 3;
 const LOCKOUT_SECONDS = 30;
@@ -95,50 +96,31 @@ export default function Login({ onLogin }) {
         return;
       }
 
-      const { data, error } = await supabase
-        .from('users')
-        .select('id, full_name, section, student_email, student_code, course')
-        .eq('student_email', email.trim().toLowerCase())
-        .eq('student_code', credential.trim());
-
-      if (error) {
-        const msg = error.message || '';
-        if (msg.toLowerCase().includes('fetch') || msg.toLowerCase().includes('network') || msg.toLowerCase().includes('connect')) {
+      // Checked by the database (student_login(), sql/178), which starts a new
+      // session and hands back the student and its token. The token is the
+      // student's proof of identity at every gate and on every request, and the
+      // row already holds it by the time it comes back, so the two halves agree.
+      const outcome = await loginStudent(supabase, email, credential);
+      if (!outcome.ok) {
+        if (outcome.reason === 'invalid') {
+          recordFailure();
+          setErrorMsg('Invalid email or Student ID. Please check your credentials.');
+        } else if (outcome.reason === 'too_many') {
+          setErrorMsg('Too many wrong tries for this email. Wait ten minutes, then try again.');
+        } else if (outcome.reason === 'network') {
           setErrorMsg('Cannot reach the server. Check your internet or try again in a moment.');
         } else {
           // Don't echo the raw Postgres/PostgREST message at students — it leaks
           // schema details and means nothing to them. It stays in the console.
-          console.error('Login lookup failed:', error);
-          setErrorMsg('Something went wrong on our end. Please try again in a moment.');
+          console.error('Student login failed:', outcome.error);
+          setErrorMsg(outcome.reason === 'no_session'
+            ? 'Could not start your session. Please try again in a moment.'
+            : 'Something went wrong on our end. Please try again in a moment.');
         }
         return;
       }
-
-      if (!data || data.length === 0) {
-        recordFailure();
-        setErrorMsg('Invalid email or Student ID. Please check your credentials.');
-        return;
-      }
-
-      const student = data[0];
-
-      // The token is the student's proof of identity at every gate
-      // (student_from_token, sql/020), and it only works if BOTH halves agree:
-      // the copy in this browser and the copy on their row. Writing
-      // localStorage first and never checking the update meant a failed write
-      // left the two out of step — the student looked logged in, then hit
-      // "your session has expired" at the exam password and had no way to
-      // understand why. So the row is written FIRST, and a failure stops the
-      // login instead of producing a session that cannot open anything.
-      const newToken = crypto.randomUUID();
-      const { error: tokenError } = await supabase.from('users')
-        .update({ session_token: newToken }).eq('id', student.id);
-      if (tokenError) {
-        console.error('Could not start a session for this student:', tokenError);
-        setErrorMsg('Could not start your session. Please try again in a moment.');
-        return;
-      }
-      localStorage.setItem('local_session_token', newToken);
+      localStorage.setItem('local_session_token', outcome.token);
+      const student = outcome.student;
       clearRateLimit();
       onLogin(student);
     } catch (err) {

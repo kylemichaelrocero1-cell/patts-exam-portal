@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 // on the exam board: LessonContent.jsx imported the CSS, but that is a
 // different lazy chunk and the exam board never loads it.
 import 'katex/dist/katex.min.css';
-import { rememberField, FUNCTION_KEYBOARD, MATRIX_KEYBOARD } from '../lib/mathPalette.js';
+import { rememberField, FUNCTION_KEYBOARD, MATRIX_KEYBOARD, ROWOPS_KEYBOARD } from '../lib/mathPalette.js';
 import { displayLatex } from '../lib/mathDisplay.js';
 import { canonicalPrimes } from '../lib/primeTyping.js';
 import { keepInView } from '../lib/keepInView.js';
@@ -46,11 +46,15 @@ let keyboardSet = false;
 // keyboard types, and reordering then would undo a tab the student picked.
 const LAYOUTS = ['numeric', FUNCTION_KEYBOARD, MATRIX_KEYBOARD, 'symbols', 'alphabetic', 'greek'];
 const MATRIX_LAYOUTS = [MATRIX_KEYBOARD, 'numeric', FUNCTION_KEYBOARD, 'symbols', 'alphabetic', 'greek'];
+// A row operation (sql/182) opens on its own tab: R₁ R₂ R₃, the arrows and digits.
+const ROWOPS_LAYOUTS = [ROWOPS_KEYBOARD, MATRIX_KEYBOARD, 'numeric', 'symbols', 'alphabetic', 'greek'];
 let layoutsFor = 'default';
 function keyboardFor(kind) {
   if (kind === layoutsFor || !window.mathVirtualKeyboard) return;
   layoutsFor = kind;
-  try { window.mathVirtualKeyboard.layouts = kind === 'matrix' ? MATRIX_LAYOUTS : LAYOUTS; } catch { /* keep the tabs it has */ }
+  try {
+    window.mathVirtualKeyboard.layouts = kind === 'matrix' ? MATRIX_LAYOUTS : kind === 'rowops' ? ROWOPS_LAYOUTS : LAYOUTS;
+  } catch { /* keep the tabs it has */ }
 }
 
 // THE MATHS KEYBOARD NEVER RESIZES THE PAGE. Left in <body>, MathLive pads
@@ -117,7 +121,7 @@ export default function MathField({
   readOnly = false,
   focus = false,
   ariaLabel = 'Maths input',
-  // 'matrix' opens the maths keyboard on its matrix tab.
+  // 'matrix' opens the maths keyboard on its matrix tab, 'rowops' on its row-operations tab.
   keyboard = 'default',
 }) {
   const hostRef = useRef(null);
@@ -246,7 +250,7 @@ export default function MathField({
       // before the handler runs and the symbol would go nowhere.
       field.addEventListener('focusin', () => {
         rememberField(field);
-        keyboardFor(handlers.current.keyboard === 'matrix' ? 'matrix' : 'default');
+        keyboardFor(['matrix', 'rowops'].includes(handlers.current.keyboard) ? handlers.current.keyboard : 'default');
         // The maths keyboard slides up over the bottom third of a phone, and
         // a field near the fold ends up underneath it. Checked once the
         // keyboard has finished animating, and moved only if it is hidden:

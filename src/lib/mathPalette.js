@@ -155,6 +155,37 @@ export const MATRIX_KEYBOARD = {
   ],
 };
 
+// Row operations (MATH 115, sql/182): a step of a row reduction names the
+// row that changes, an arrow, and the rows that make it — R₂ ← R₂ − 2R₁, or
+// R₁ ↔ R₃ for a swap. The marker reads every arrow and every way of writing
+// a row (R_2, R2), so these buttons are only the quickest spelling.
+export const ROWOPS_PALETTE = [
+  { label: 'R_{1}', insert: 'R_1', title: 'Row 1' },
+  { label: 'R_{2}', insert: 'R_2', title: 'Row 2' },
+  { label: 'R_{3}', insert: 'R_3', title: 'Row 3' },
+  { label: '\\leftarrow', insert: '\\leftarrow ', title: 'Becomes (the row on the left is replaced)' },
+  { label: '\\leftrightarrow', insert: '\\leftrightarrow ', title: 'Swap two rows' },
+  { label: '\\frac{a}{b}', insert: '\\frac{#0}{#?}', title: 'Fraction' },
+  { label: '-', insert: '-', title: 'Minus' },
+  { label: '+', insert: '+', title: 'Plus' },
+  { label: ',', insert: ',\\ ', title: 'Comma, between two row operations' },
+];
+
+// The same as the first tab of the maths keyboard when a row operation is
+// being typed, with its own digits: on a phone a student writes the whole
+// step without changing tabs.
+export const ROWOPS_KEYBOARD = {
+  label: 'R',
+  tooltip: 'Row operations',
+  id: 'patts-rowops',
+  rows: [
+    [key('R_{1}', 'R_1'), key('R_{2}', 'R_2'), key('R_{3}', 'R_3'), '[separator-5]', '[7]', '[8]', '[9]', '[/]', key('\\frac{\\square}{\\square}', '\\frac{#0}{#?}')],
+    [key('\\leftarrow', '\\leftarrow '), key('\\leftrightarrow', '\\leftrightarrow '), key(',', ',\\ '), '[separator-5]', '[4]', '[5]', '[6]', '[-]', '[backspace]'],
+    ['[(]', '[)]', '[left]', '[separator-5]', '[1]', '[2]', '[3]', '[+]', '[right]'],
+    [key('R_{4}', 'R_4'), key('=', '='), key('\\cdot', '\\cdot '), '[separator-5]', '[0]', '[.]', '[hide-keyboard]'],
+  ],
+};
+
 export const PALETTES = {
   calculus: { name: 'Calculus', symbols: MATH_PALETTE },
   functions: { name: 'Functions', symbols: FUNCTION_PALETTE },

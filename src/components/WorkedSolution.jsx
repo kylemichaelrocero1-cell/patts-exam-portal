@@ -3,6 +3,7 @@ import MathField, { MathStatic } from './MathField.jsx';
 import { PALETTES, paletteFor, insertIntoFocusedField, runInFocusedField } from '../lib/mathPalette.js';
 import { LOGIC_LAWS, isLogicMode, joinLine, splitLine } from '../lib/logicProof.js';
 import { quantityParts, partLine, splitPartLine } from '../lib/quantityAnswer.js';
+import RowOpsSolution from './RowOpsSolution.jsx';
 
 // The student's answer to a worked_solution item: ONE line of maths, typed the
 // way Google Docs or Symbolab let you type it.
@@ -180,6 +181,12 @@ export default function WorkedSolution({
       </div>
     );
   };
+
+  // A row reduction (sql/182): a row operation and its matrix, step by step,
+  // then the inverse. Its own component: nothing here is shared but the fields.
+  if (mode === 'rowops') {
+    return <RowOpsSolution question={question} value={value} onChange={onChange} readOnly={readOnly} showPalette={showPalette} />;
+  }
 
   if (quantity) {
     const parts = quantityParts(given);

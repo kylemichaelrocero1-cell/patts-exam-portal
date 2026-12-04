@@ -1293,6 +1293,29 @@ body { padding-bottom: var(--patts-keyboard-room, 0px); }
   font-size: 12px; line-height: 1.5; color: var(--ink-4); max-width: 60ch;
 }
 
+/* A row reduction (sql/182): a card per step — the row operation, how it
+   was read, and the matrix it gives. */
+.ws-rowops .ws-actions, .ws-rowops .ws-hint,
+.ws-rowops .ws-palette, .ws-rowops .ws-palette-tabs { margin-left: 0; }
+.ws-rowops .ws-palette-tabs { margin-top: 12px; }
+.ws-rowops-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ws-rowops-step {
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.ws-rowops-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+.ws-rowops-no { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.ws-rowops-label { display: block; margin: 6px 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-4); }
+.ws-rowops-read { min-height: 20px; margin-top: 4px; font-size: 13px; color: var(--ink-3); line-height: 1.45; }
+.ws-rowops-read-label { font-size: 12px; font-weight: 600; color: var(--ink-4); margin-right: 4px; }
+.ws-rowops-bad { color: var(--warn); }
+.ws-rowops-bad .ws-nowrap { white-space: nowrap; }
+.ws-rowops .math-field-host math-field { overflow-x: auto; }
+@media (max-width: 700px) {
+  .ws-rowops-step { padding: 8px 9px 10px; }
+}
+
 /* The instructor's side: the rubric editor, and a marked script. */
 .ws-rubric-step {
   display: grid; grid-template-columns: 1fr 90px 1fr 32px;

@@ -1,6 +1,6 @@
 // A matrix row-reduced step by step, each step a row operation and the
 // matrix it gives — the JS twin of rowops_normal(), rowops_parse(),
-// rowops_apply() and mark_rowops() (sql/182). sql/test/row_operations.test.mjs
+// rowops_apply() and mark_rowops() (sql/182, 186). sql/test/row_operations.test.mjs
 // runs both over the same answers; the exam screen uses this file to show a
 // student how their row operation was read, and nothing else.
 //
@@ -35,6 +35,15 @@
 // left side is I is read as it. Nothing is ever taken away. The reason says
 // how many row operations and entries were right and which step first went
 // wrong, never what the key is.
+//
+// A SYSTEM (sql/186). A start n × (n + 1), [A | B], is a system to solve by
+// Gaussian elimination: the working is done when the left side is in row
+// echelon form with one solution — zeros below the main diagonal, none on it
+// — and the answer is the column of unknowns X = (x, y, z), typed as an
+// n × 1 matrix on the last line (a single row there is read as the answer
+// too, and is the wrong size). Taken all the way to [I | X], the last column
+// is read as the answer when none is typed. The key, steps[last].latex, is
+// that column; the marks are shared as for an inverse.
 import { matrixCells, matrixEntryNumber } from './matrixAnswer.js';
 
 /** Is this rubric (or a work_mode string) a row reduction? */
@@ -221,6 +230,25 @@ function leftIsI(M) {
   return M.every((r, i) => r.length >= n && r.slice(0, n).every((v, j) => near(v, i === j ? 1 : 0)));
 }
 
+/**
+ * Is the left n × n block in row echelon form with one solution: every entry
+ * below the main diagonal 0 and none on it 0 (sql/186)? A pivot need not be 1
+ * for back substitution to work.
+ */
+function leftIsEchelon(M) {
+  const n = M.length;
+  return M.every((r, i) => r.length >= n && !near(r[i], 0) && r.slice(0, i).every(v => near(v, 0)));
+}
+
+/**
+ * A start n × (n + 1) — [A | B] — is a system to solve (sql/186): done at
+ * row echelon form, answered by the column of unknowns. Any other start is
+ * [A | I], done at I, answered by A⁻¹.
+ */
+export function isSystemStart(n, m) {
+  return n >= 2 && m === n + 1;
+}
+
 const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
 
 /**
@@ -243,13 +271,19 @@ export function markRowOps(lines, rubric, marks) {
   const answerMarks = Math.min(Math.max(typeof rubric?.answer_marks === 'number' ? rubric.answer_marks : 0, 0), of);
   const workMarks = of - answerMarks;
   const least = Math.max(1, Math.floor(typeof rubric?.min_ops === 'number' ? rubric.min_ops : 1));
+  const system = isSystemStart(n, m);
+  const noun = system ? 'solution' : 'inverse';
 
   // What each line is.
   const kinds = work.map((l, i) => {
     const c = matrixCells(l);
     if (!c) return 'op';
-    // The last line, square, and not as wide as a step: the answer.
-    if (i === work.length - 1 && c.every(r => r.length === c.length) && c.length !== m) return 'answer';
+    if (i === work.length - 1) {
+      // The last line, a column (or a single row) of unknowns: the solution.
+      if (system && (c.every(r => r.length === 1) || c.length === 1)) return 'answer';
+      // The last line, square, and not as wide as a step: the inverse.
+      if (!system && c.every(r => r.length === c.length) && c.length !== m) return 'answer';
+    }
     return 'matrix';
   });
   const steps = [];
@@ -293,7 +327,8 @@ export function markRowOps(lines, rubric, marks) {
     }
     if (M) prev = M;
   }
-  const reached = written > 0 && leftIsI(prev);
+  // Done: the left side at I (an inverse), or in row echelon form (a system).
+  const reached = written > 0 && (system ? leftIsEchelon(prev) : leftIsI(prev));
   const complete = written > 0 && right === written && reached;
   const workEarned = complete ? workMarks
     : Math.floor((2 * workMarks * opsRight) / Math.max(opsWritten + (reached ? 0 : 1), least)) / 2;
@@ -303,11 +338,12 @@ export function markRowOps(lines, rubric, marks) {
   if (kinds[kinds.length - 1] === 'answer') {
     given = true;
     X = matrixCells(work[work.length - 1]).map(r => r.map(matrixEntryNumber));
-  } else if (reached) {
+  } else if (reached && (!system || leftIsI(prev))) {
+    // [I | A⁻¹], or [I | X] when a system was taken all the way.
     X = prev.map(r => r.slice(n));
   }
   let entriesRight = 0;
-  const entries = n * n;
+  const entries = key.length * (key[0]?.length || 0);
   if (X) {
     if (X.length !== key.length || X.some((r, i) => r.length !== key[i].length)) sized = false;
     else X.forEach((r, i) => r.forEach((v, j) => { if (v !== null && near(v, key[i][j])) entriesRight++; }));
@@ -323,11 +359,11 @@ export function markRowOps(lines, rubric, marks) {
   } else {
     reason = written === 0 ? 'No row operations were written.'
       : `${opsRight} of ${plural(opsWritten, 'row operation')} right${firstBad ? ` (${firstBad})` : ''}`
-        + `${reached ? '' : '; the left side did not reach I'}.`;
-    reason += !X ? ' The inverse was not given.'
-      : !sized ? ` The inverse is not ${n} × ${n}.`
-        : entriesRight === entries ? ' The inverse is right.'
-          : ` The inverse: ${entriesRight} of ${entries} entries right.`;
+        + `${reached ? '' : `; the left side did not reach ${system ? 'row echelon form' : 'I'}`}.`;
+    reason += !X ? ` The ${noun} was not given.`
+      : !sized ? ` The ${noun} is not ${n} × ${system ? 1 : n}.`
+        : entriesRight === entries ? ` The ${noun} is right.`
+          : ` The ${noun}: ${entriesRight} of ${entries} entries right.`;
   }
   return { marks: total, of, steps: written, stepsRight: right, ops: opsWritten, opsRight, reached, entriesRight, entries, reason, lineSteps };
 }
@@ -381,13 +417,14 @@ export function cellsTex(cells) {
 }
 
 /**
- * The steps and answer a stored answer holds, for the exam screen (m is
- * the width of the start, [A | I]): the screen writes [op, matrix, op,
+ * The steps and answer a stored answer holds, for the exam screen (n × m
+ * is the start's size: [A | I], or [A | B] for a system): the screen writes [op, matrix, op,
  * matrix, …, answer] with blanks kept, and a saved answer may have lost its
  * blanks, so a list that is not in that order is read line by line as the
  * marker reads it.
  */
-export function rowOpsLayout(lines, m) {
+export function rowOpsLayout(lines, m, n = 0) {
+  const system = isSystemStart(n, m);
   const l = (Array.isArray(lines) ? lines : []).map(v => String(v ?? ''));
   const isM = s => !!matrixCells(s);
   const blank = s => !s.trim();
@@ -406,7 +443,9 @@ export function rowOpsLayout(lines, m) {
     if (!c) {
       if (pending !== null) steps.push({ op: pending, mat: '' });
       pending = s;
-    } else if (i === work.length - 1 && c.every(r => r.length === c.length) && c.length !== m) {
+    } else if (i === work.length - 1 && (system
+      ? c.every(r => r.length === 1) || c.length === 1
+      : c.every(r => r.length === c.length) && c.length !== m)) {
       if (pending !== null) { steps.push({ op: pending, mat: '' }); pending = null; }
       answer = s;
     } else {

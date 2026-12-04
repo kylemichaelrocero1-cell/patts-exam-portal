@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import MathField, { MathStatic } from './MathField.jsx';
 import { MATRIX_PALETTE, ROWOPS_PALETTE, insertIntoFocusedField, runInFocusedField } from '../lib/mathPalette.js';
 import { matrixCells } from '../lib/matrixAnswer.js';
-import { parseRowOps, rowOpsTex, rowOpsLayout, rowOpsLines, cellsTex } from '../lib/rowOperations.js';
+import { parseRowOps, rowOpsTex, rowOpsLayout, rowOpsLines, cellsTex, isSystemStart } from '../lib/rowOperations.js';
 
 // A matrix row-reduced step by step (work_mode 'rowops', sql/182): each step
-// is a row operation and the matrix it gives, and last the inverse.
+// is a row operation and the matrix it gives, and last the inverse — or, for
+// a system [A | B] (sql/186), the column of unknowns.
 //
 // The Given holds the start, [A | I]. A new step starts as a copy of the
 // matrix above it, so a student changes only the row the operation changes,
@@ -32,12 +33,22 @@ export default function RowOpsSolution({ question, value, onChange, readOnly = f
   const start = useMemo(() => matrixCells(given), [given]);
   const n = start?.length || 0;
   const m = start?.[0]?.length || 0;
-  // The matrix's name for "A⁻¹ =", from "[A | I] =" in the Given.
-  const name = /([A-Z])\s*\\mid\s*I/.exec(given)?.[1] || 'A';
-  const label = `${name}^{-1}=`;
+  // [A | B], one column more than A: a system, answered by its unknowns.
+  const system = isSystemStart(n, m);
+  // The names in "[A | I] =" or "[A | B] =" in the Given.
+  const names = /([A-Z])\s*\\mid\s*([A-Z])/.exec(given);
+  const name = names?.[1] || 'A';
+  const startName = `[${name} | ${names?.[2] || (system ? 'B' : 'I')}]`;
+  const unknowns = system
+    ? (n <= 4 ? ['x', 'y', 'z', 'w'].slice(0, n) : Array.from({ length: n }, (_, i) => `x_{${i + 1}}`))
+    : [];
+  // Stored before the answer, so the marker reads the matrix after it.
+  const label = system ? 'X=' : `${name}^{-1}=`;
+  const answerTex = system ? `X=\\begin{bmatrix}${unknowns.join('\\\\ ')}\\end{bmatrix}` : `${name}^{-1}`;
+  const answerWords = system ? `X, the column of ${unknowns.join(', ')}` : `${name} inverse`;
 
   const { steps, answer } = useMemo(
-    () => rowOpsLayout(Array.isArray(value?.lines) ? value.lines : [], m), [value, m]);
+    () => rowOpsLayout(Array.isArray(value?.lines) ? value.lines : [], m, n), [value, m, n]);
   const answerField = answer.replace(/^[\s\S]*=/, '');
 
   const [palette, setPalette] = useState('rowops');
@@ -140,13 +151,13 @@ export default function RowOpsSolution({ question, value, onChange, readOnly = f
           <span className="ws-count">
             {steps.length
               ? `${steps.length} step${steps.length === 1 ? '' : 's'} · a new step copies the matrix above it`
-              : `Step 1 starts as a copy of [${name} | I]`}
+              : `Step 1 starts as a copy of ${startName}`}
           </span>
         </div>
       )}
 
       <span className="ws-answer-label" style={{ marginTop: 16 }}>
-        Your answer: <MathStatic latex={`${name}^{-1}`} ariaLabel={`${name} inverse`} /> =
+        Your answer: <MathStatic latex={answerTex} ariaLabel={answerWords} /> =
       </span>
       <div className="ws-answer">
         <MathField
@@ -154,8 +165,8 @@ export default function RowOpsSolution({ question, value, onChange, readOnly = f
           onChange={v => write(steps, v)}
           readOnly={readOnly}
           keyboard="matrix"
-          ariaLabel={`Your answer, ${name} inverse`}
-          placeholder={`Pick ${n} × ${n} from the Matrix buttons…`}
+          ariaLabel={`Your answer, ${answerWords}`}
+          placeholder={`Pick ${n} × ${system ? 1 : n} from the Matrix buttons…`}
         />
       </div>
 
@@ -191,7 +202,11 @@ export default function RowOpsSolution({ question, value, onChange, readOnly = f
         On a phone, R₁ R₂ R₃ and the arrows are on the <strong>R</strong> tab of the maths keyboard.
       </p>
       <p className="ws-hint">
-        Keep going until the left side is I, then type {name}⁻¹ in the answer box. This question is worth{' '}
+        {system
+          ? <>Keep going until the left side is in row echelon form — every entry below the main diagonal 0 —
+            then back-substitute, and type {unknowns.join(', ')} as a column ({n} × 1), {unknowns[0]} at the top, in
+            the answer box. This question is worth{' '}</>
+          : <>Keep going until the left side is I, then type {name}⁻¹ in the answer box. This question is worth{' '}</>}
         <strong>{marks} point{marks === 1 ? '' : 's'}</strong>, most of them for the steps. Each step is
         checked from your own matrix before it, so any correct order of row operations counts and a slip
         costs only the step it is in.

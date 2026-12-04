@@ -5123,10 +5123,12 @@ async function fetchDashboardData() {
                 {qForm.question_type === 'worked_solution' && editingQ?.work_rubric?.mode === 'rowops' && (
                   <div style={{ padding: '12px 14px', marginBottom: 12, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55 }}>
                     <strong>A row reduction, marked step by step.</strong> Students type each row operation and
-                    the matrix it gives, starting from the Given, then the inverse. Each step is checked from the
-                    student's own matrix before it, so any correct route counts and a slip costs only its step.{' '}
+                    the matrix it gives, starting from the Given, then the answer: the inverse from [A | I], or the
+                    column of unknowns from a system [A | B], which is done once it reaches row echelon form. Each
+                    step is checked from the student's own matrix before it, so any correct route counts and a slip
+                    costs only its step.{' '}
                     {Number(editingQ.work_rubric.answer_marks) > 0
-                      ? `${editingQ.work_rubric.answer_marks} of the points are for the inverse, entry by entry; the rest for the steps.`
+                      ? `${editingQ.work_rubric.answer_marks} of the points are for the answer, entry by entry; the rest for the steps.`
                       : 'All the points are for the steps.'}
                     {' '}The key came from the paper's loader and is kept exactly as it is when you save here —
                     the steps below are shown for reference and changes to them are not saved.

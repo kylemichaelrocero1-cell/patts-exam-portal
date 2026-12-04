@@ -24,7 +24,7 @@ import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rowOpsNormal, parseRowOps, applyRowOps, markRowOps, markRowOpsAnswer, isRowOps,
+import { rowOpsNormal, parseRowOps, applyRowOps, markRowOps, markRowOpsAnswer, isRowOps, isSystemStart,
   rowOpsTex, rowOpsLayout, rowOpsLines, cellsTex, numbersOf, sameNumbers } from '../../src/lib/rowOperations.js';
 import { matrixCells } from '../../src/lib/matrixAnswer.js';
 import { markAnswer } from '../../src/lib/workedSolution.js';
@@ -100,6 +100,17 @@ ck('182 applies, twice', true);
   const [v] = await q(M182.slice(M182.indexOf('-- VERIFY')).replace(/^--.*$/gm, '').trim());
   ck("182's VERIFY row is all true", Object.values(v).every(b => b === true), J(v));
 }
+console.log('\n=== 186 applies over it ===');
+const M186 = fs.readFileSync(P + '/sql/186_row_reduction_solves_a_system.sql', 'utf8');
+await x(M186);
+await x(M186);
+ck('186 applies, twice', true);
+{
+  const [v] = await q(M186.slice(M186.indexOf('-- VERIFY')).replace(/^--.*$/gm, '').trim());
+  ck("186's VERIFY row is all true", Object.values(v).every(b => b === true), J(v));
+}
+// Every inverse case below now runs against 186's mark_rowops: it must mark
+// an inverse exactly as 182 did.
 for (const [fn, args] of [['mark_rowops', `'[]'::jsonb, '{}'::jsonb, 1`], ['rowops_parse', `'x'`],
   ['rowops_normal', `'x'`], ['rowops_apply', `'[[1]]'::jsonb, '[]'::jsonb, false`], ['rowops_combination', `'r1'`]]) {
   const a = await asAnon(`SELECT public.${fn}(${args})`);
@@ -347,6 +358,68 @@ for (const [label, lines, rubric, marks, want, reason] of CASES) {
   const s = markRowOps(CASES[5][1], RUB(), 12);
   ck('…and a wrong step\'s lines carry none; later steps that follow from it carry theirs', J(s.lineSteps) === J([1, 1, null, null, 3, 3, 4, 4, null]), J(s.lineSteps));
 }
+console.log('\n=== solving a system, both sides alike (186) ===');
+// A look-alike: x + y + z = 6, x + 2y + 3z = 14, 2x + y + z = 7, so (1, 2, 3).
+const S = [[1, 1, 1, 6], [1, 2, 3, 14], [2, 1, 1, 7]];
+const SX = [[1], [2], [3]];
+const sysTex = M => `\\left[\\begin{array}{ccc|c}${M.map(r => r.join('&')).join('\\\\')}\\end{array}\\right]`;
+const SRUB = (o = {}) => ({ mode: 'rowops', start: sysTex(S), steps: [{ latex: '\\begin{bmatrix}1\\\\2\\\\3\\end{bmatrix}', marks: 5 }],
+  answer_marks: 2, min_ops: 3, ...o });
+const SROUTE = [   // to row echelon form, worked by hand
+  ['R_2\\leftarrow R_2-R_1', [[1, 1, 1, 6], [0, 1, 2, 8], [2, 1, 1, 7]]],
+  ['R_3\\leftarrow R_3-2R_1', [[1, 1, 1, 6], [0, 1, 2, 8], [0, -1, -1, -5]]],
+  ['R_3\\leftarrow R_3+R_2', [[1, 1, 1, 6], [0, 1, 2, 8], [0, 0, 1, 3]]],
+];
+const SON = [      // on to [I | X]
+  ['R_2\\leftarrow R_2-2R_3', [[1, 1, 1, 6], [0, 1, 0, 2], [0, 0, 1, 3]]],
+  ['R_1\\leftarrow R_1-R_3', [[1, 1, 0, 3], [0, 1, 0, 2], [0, 0, 1, 3]]],
+  ['R_1\\leftarrow R_1-R_2', [[1, 0, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3]]],
+];
+{
+  const ok = S.every(r => r[0] * 1 + r[1] * 2 + r[2] * 3 === r[3]);
+  ck('the look-alike system\'s solution is (1, 2, 3)', ok);
+}
+const sLines = (route, X = SX) => [...route.flatMap(([o, M]) => [o, typed(M)]), ...(X ? [`X=${typed(X)}`] : [])];
+const SCASES = [
+  ['elimination to row echelon form, then X', sLines(SROUTE), SRUB(), 5, 5, 'Correct, with every row operation shown.'],
+  ['row echelon form, X not typed', sLines(SROUTE, null), SRUB(), 5, 3, '3 of 3 row operations right. The solution was not given.'],
+  ['on to [I | X], X not typed: read off its last column', sLines([...SROUTE, ...SON], null), SRUB(), 5, 5, 'Correct, with every row operation shown.'],
+  ['on to [I | X], and X typed', sLines([...SROUTE, ...SON]), SRUB(), 5, 5, 'Correct, with every row operation shown.'],
+  ['a pivot left as 3, not 1: still row echelon form', [...sLines(SROUTE.slice(0, 2), null), 'R_3\\leftarrow 3R_3+3R_2',
+    typed([[1, 1, 1, 6], [0, 1, 2, 8], [0, 0, 3, 9]]), `X=${typed(SX)}`], SRUB(), 5, 5, 'Correct, with every row operation shown.'],
+  ['one unknown wrong', sLines(SROUTE, [[1], [2], [4]]), SRUB(), 5, 4, '3 of 3 row operations right. The solution: 2 of 3 entries right.'],
+  ['X typed as a row', [...sLines(SROUTE, null), 'X=\\begin{bmatrix}1 & 2 & 3\\end{bmatrix}'], SRUB(), 5, 3,
+    '3 of 3 row operations right. The solution is not 3 × 1.'],
+  ['stopped before row echelon form', sLines(SROUTE.slice(0, 2)), SRUB(), 5, 4,
+    '2 of 2 row operations right; the left side did not reach row echelon form. The solution is right.'],
+  ['a slip in step 2, carried through', ['R_2\\leftarrow R_2-R_1', typed(SROUTE[0][1]), 'R_3\\leftarrow R_3-2R_1',
+    typed([[1, 1, 1, 6], [0, 1, 2, 8], [0, -1, -1, -4]]), 'R_3\\leftarrow R_3+R_2', typed([[1, 1, 1, 6], [0, 1, 2, 8], [0, 0, 1, 4]]),
+    `X=${typed([[2], [0], [4]])}`], SRUB(), 5, 2,
+    '2 of 3 row operations right (step 2 does not follow from the matrix before it). The solution: 0 of 3 entries right.'],
+  ['X alone, no working', [`X=${typed(SX)}`], SRUB(), 5, 2, 'No row operations were written. The solution is right.'],
+  ['a wrong last matrix with a 0 on the diagonal: not row echelon form', ['R_2\\leftarrow R_2-R_1', typed(SROUTE[0][1]),
+    'R_3\\leftarrow R_3-2R_1', typed(SROUTE[1][1]), 'R_3\\leftarrow R_3+R_2', typed([[1, 1, 1, 6], [0, 1, 2, 8], [0, 0, 0, 0]])],
+    SRUB(), 5, 1.5, '2 of 3 row operations right (step 3 does not follow from the matrix before it); the left side did not reach row echelon form. The solution was not given.'],
+];
+for (const [label, lines, rubric, marks, want, reason] of SCASES) {
+  const js = markRowOps(lines, rubric, marks);
+  const [{ m: sq }] = await q(`SELECT public.mark_rowops($1::jsonb, $2::jsonb, $3) AS m`, [J(lines), J(rubric), marks]);
+  const same = Number(sq.marks) === js.marks && sq.reason === js.reason && J(sq.line_steps) === J(js.lineSteps)
+    && sq.steps === js.steps && sq.steps_right === js.stepsRight && sq.ops === js.ops && sq.ops_right === js.opsRight
+    && sq.entries_right === js.entriesRight && sq.entries === js.entries && sq.reached === js.reached;
+  ck(`system: ${label} → ${want}`, js.marks === want && js.reason === reason && same, `js ${J({ ...js })} sql ${J(sq)}`);
+  const d = markAnswer(lines, { ...rubric, marks });
+  ck('  …and markAnswer() agrees', d.marks === Math.min(want, marks) && d.reason === reason, J(d));
+}
+ck('isSystemStart: n × (n + 1) only', isSystemStart(3, 4) && isSystemStart(2, 3) && !isSystemStart(3, 6) && !isSystemStart(1, 2) && !isSystemStart(0, 0));
+{
+  const l = sLines(SROUTE);
+  const lay = rowOpsLayout(l, 4, 3);
+  ck('rowOpsLayout reads X as a system\'s answer', lay.steps.length === 3 && lay.answer === l[l.length - 1], J(lay));
+  const lay2 = rowOpsLayout(l.filter((_, i) => i !== 1), 4, 3);   // a step's matrix lost: read by content
+  ck('…also read line by line', lay2.answer === l[l.length - 1] && lay2.steps.length === 3, J(lay2));
+}
+
 ck('isRowOps reads the mode', isRowOps({ mode: 'rowops' }) && isRowOps('rowops') && !isRowOps({ mode: 'matrix' }) && !isRowOps(null));
 ck('markRowOpsAnswer takes the item from its steps without marks',
   markRowOpsAnswer(linesOfRoute(ROUTE), { ...RUB(), steps: [{ latex: RUB().steps[0].latex, marks: 12 }] }).total === 12);
